@@ -1,0 +1,19 @@
+# Docker volumes
+.src/
+.generated/
+.config/
+.build-output/
+
+# Build artifacts
+output/
+
+# Logs
+*.log
+logs/
+
+# Editor files
+*.swp
+*.swo
+*~
+.vscode/
+.idea/

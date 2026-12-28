@@ -1,0 +1,21 @@
+services:
+  build:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - ./.src/:/build/src
+      - ./.generated/:/build/generated
+      - ./.config/:/build/config
+      - ./.build-output/:/build/output
+    environment:
+      - CC=cc
+      - CFLAGS=-Wall -Wextra -Werror
+    command: >
+      echo "=== neogeo-psp Docker Build ===" &&
+      echo "Environment: $(uname -a)" &&
+      echo "Working dir: $(pwd)" &&
+      echo "=== Available paths ===" &&
+      ls -la /build/ &&
+      echo "=== Source dir ===" &&
+      ls -la /build/src/
