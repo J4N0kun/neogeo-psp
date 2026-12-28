@@ -1,0 +1,24 @@
+# Compilation du code recompilé KOF97 sur PC (pas pour PSP)
+
+CFLAGS = -Wall -Wextra -O2 -Iexternal/neogeorecomp/include
+CC = gcc
+
+# Fichiers sources
+SOURCES = generated/kof97recomp_*.c external/neogeorecomp/src/ng_recomp_core.c
+
+# Fichiers objets
+OBJECTS = $(SOURCES:.c=.o)
+
+# Cible principale
+all: kof97
+
+kof97: $(OBJECTS)
+	$(CC) $(CFLAGS) -o $@ $(OBJECTS)
+
+%.o: %.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+clean:
+	rm -f *.o kof97
+
+.PHONY: all clean

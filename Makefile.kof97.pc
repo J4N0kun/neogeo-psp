@@ -1,0 +1,59 @@
+# Compilation complète de KOF97 recompilé sur PC
+# Génère kof97, le binaire exécutable sur PC pour testing
+
+CFLAGS = -Wall -Wextra -O2 -Iexternal/neogeorecomp/include -Igenerated -Iexternal/neogeorecomp/ext/musashi
+CC = gcc
+
+# Tous les fichiers de routines recompilées (table et routines)
+RECOMP_SOURCES = \
+    generated/kof97recomp_table.c \
+    $(wildcard generated/kof97recomp_*.c)
+
+# Sources du runtime neogeorecomp
+RUNTIME_SOURCES = \
+    external/neogeorecomp/src/neogeo.c \
+    external/neogeorecomp/src/cpu.c \
+    external/neogeorecomp/src/bus.c \
+    external/neogeorecomp/src/romload.c \
+    external/neogeorecomp/src/exec.c \
+    external/neogeorecomp/src/lspc.c \
+    external/neogeorecomp/src/musashi_glue.c
+
+# Tous les sources
+SOURCES = $(RECOMP_SOURCES) $(RUNTIME_SOURCES) $(MUSASHI_SOURCES)
+
+# Sources Musashi pour recompilation (m68kops.c généré, m68k_in.c n'est PAS compilable)
+MUSASHI_SOURCES = \
+    external/neogeorecomp/ext/musashi/m68kcpu.c \
+    external/neogeorecomp/ext/musashi/m68kdasm.c \
+    external/neogeorecomp/ext/musashi/m68kfpu.c \
+    external/neogeorecomp/ext/musashi/softfloat/softfloat.c \
+    external/neogeorecomp/ext/musashi/m68kops.c
+
+# Fichiers objets
+OBJECTS = $(SOURCES:.c=.o)
+
+# Compilation des sources
+%.o: %.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+# Nettoyage
+clean:
+	rm -f *.o kof97
+	$(MAKE) -s clean-musashi 2>/dev/null || true
+
+# Dépendances implicites pour KOF97
+generated/kof97recomp_table.o: generated/kof97recomp_table.c generated/kof97recomp_common.h
+generated/kof97recomp_common.o: generated/kof97recomp_common.h
+generated/kof97recomp_%.o: generated/kof97recomp_%.c generated/kof97recomp_common.h
+external/neogeorecomp/ext/musashi/m68kcpu.o: external/neogeorecomp/ext/musashi/m68kcpu.c
+external/neogeorecomp/ext/musashi/m68kdasm.o: external/neogeorecomp/ext/musashi/m68kdasm.c
+external/neogeorecomp/ext/musashi/m68kfpu.o: external/neogeorecomp/ext/musashi/m68kfpu.c
+external/neogeorecomp/ext/musashi/softfloat/softfloat.o: external/neogeorecomp/ext/musashi/softfloat/softfloat.c
+external/neogeorecomp/ext/musashi/m68kops.o: external/neogeorecomp/ext/musashi/m68kops.c external/neogeorecomp/ext/musashi/m68kops.h
+
+# Compilation spécifique de Musashi
+musashi-clean:
+	rm -f external/neogeorecomp/ext/musashi/*.o external/neogeorecomp/ext/musashi/softfloat/*.o
+
+.PHONY: all clean musashi-clean
