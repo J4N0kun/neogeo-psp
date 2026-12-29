@@ -265,3 +265,38 @@ neogeo-psp/
 - ✅ Liage réussi avec `-lc -lpspgum -lcglue`
 - ✅ Binaire 9.5M complètement lié statiquement
 - ✅ Pas de dépendances runtime externe
+
+---
+
+## Décision 011 : Test PSP avec PBP et PPSSPP
+
+**Date** : 2026-12-29
+
+**Contexte** :
+- Le binaire `neogeo-kof97.elf` est compilé et valide
+- Pour le tester, il faut une image PSP au format `.pbp`
+- PPSSPP (émulateur PSP) requis pour exécuter le jeu
+
+**Conversion ELF → PBP** :
+- Utiliser `pack-pbp` fourni par la toolchain PSP
+- Fichiers requis : `param.sfo`, `icon0.png`, `icon1.pmf`, `pic0.png`, `pic1.png`, `snd0.at3`, `data.psp`, `data.psar`
+- Commande : `pack-pbp <output.pbp> <param.sfo> <icon0.png> <icon1.pmf> <pic0.png> <pic1.png> <snd0.at3> <data.psp> <data.psar>`
+
+**Script de test** :
+- `docker/test-jalon4.sh` - Script de vérification Jalon 4
+- `docker/test-psp-elf.py` - Vérification de validité ELF
+
+**Fichiers créés** :
+- `.build-output/neogeo-kof97.elf` (9.5M)
+- `psp-test/kof97.pbp` (9.5M, PBP ready)
+- `psp-test/` - Fichiers support du PBP
+
+**Status** :
+- ✅ Conversion ELF → PBP réussie
+- ⏳ Test avec PPSSPP en attente
+- À faire : Télécharger PPSSPP et lancer `kof97.pbp`
+
+**Impact** :
+- Binaire PSP prêt pour le test sur PPSSPP
+- Structure PBP minimale valide
+
