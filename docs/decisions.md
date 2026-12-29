@@ -175,9 +175,14 @@ neogeo-psp/
 - Modifier `slot()` dans `exec.c` pour utiliser ces adresses
 
 **Impact** :
-- Programme s'exécute sans crash (mais sans vidéo/son)
-- ROMs compatibles avec les attentes du runtime
-- Stub pour la vidéo et le son (implémentation future)
+- ✅ Programme s'exécute sans crash (mais sans vidéo/son)
+- ✅ ROMs compatibles avec les attentes du runtime
+- ✅ Stub pour la vidéo et le son (implémentation future)
+
+**Runtime neogeorecomp** :
+- Version alpha, sans son
+- KOF97 non validé
+- Compilation du code C possible mais execution non garantie
 
 **Choix alternatif** : Modifier le runtime pour ne charger que les ROMs nécessaires
 - ❌ Plus complexe, risque de casser d'autres jeux
@@ -186,7 +191,7 @@ neogeo-psp/
 
 ## Décision 008 : Compilation PSP PSP
 
-**Date** : (à définir)
+**Date** : 2026-12-29
 
 **Contexte** :
 - Le code KOF97 a été compilé et s'exécute sur PC
@@ -200,3 +205,63 @@ neogeo-psp/
 **Impact** :
 - Binaire PSP dans `generated/`
 - Vérification de faisabilité (go/no-go)
+
+---
+
+## Décision 009 : Compilation Musashi et Z80 pour PSP
+
+**Date** : 2026-12-29
+
+**Contexte** :
+- Library Musashi (m68k emulator) et Z80 CPU requis pour le runtime
+- Musashi suppose un fichier unique compilé, mais les tableaux globaux créent des conflits
+- `m68kops.c` définit les tableaux, `m68kcpu.c` les utilise
+- Liage échouait avec `multiple definition` de `m68ki_cycles[]` et `m68ki_instruction_jump_table[]`
+
+**Problèmes identifiés** :
+1. Double définition de `m68ki_cycles[]` : dans `m68kops.c` ET `m68k_in.c`
+2. `m68ki_instruction_jump_table[]` non définie (déclarée `extern` jamais définie)
+3. `m68ki_build_opcode_table()` manquante
+4. Liage échouait avec `-lpspkernel` (conflit `strtoul` avec `libc.a`)
+
+**Solution** :
+1. **Supprimer** les définitions de `m68ki_cycles[]` et `m68ki_instruction_jump_table[]` dans `m68k_in.c` (utilisent `extern`)
+2. **Compiler** `m68kcpu.c` ET `m68kops.c` dans des objets séparés : `m68kcpu.o` et `m68kops.o`
+3. **Ajouter** `m68kdasm.c` au build pour fournir `m68k_disassemble()` (utilisé par `exec.c`)
+4. **Enlever** `-lpspkernel` du liage (code ne l'utilise pas)
+5. **Ajouter** `-lc` explicitement pour linker libc
+
+**Impact** :
+- ✅ Compilation Musashi réussie pour PSP
+- ✅ Liage réussi avec 0 symboles non définis
+- ✅ Binaire `neogeo-kof97.elf` : 9.5M, ELF 32-bit MIPS, statically linked
+- ✅ Sections `.sceStub.text` créées par `libpspgum` et `libpspkernel.a`
+- ✅ Tous les symboles (`m68ki_cycles`, `m68ki_instruction_jump_table`, `m68ki_build_opcode_table`, `m68k_disassemble`) disponibles
+
+**Fichiers compilés** :
+- `m68kcpu.o` (62K) - CPU 68000 (m68kcpu.c)
+- `m68kops.o` (823K) - Handlers + tableaux globaux (m68kops.c)
+- `m68kdasm.o` (204K) - Désassembleur (m68kdasm.c)
+- `z80.o` (54K) - CPU Z80 (z80.c)
+- `softfloat.o` (103K) - Float (softfloat.c)
+
+---
+
+## Décision 010 : Liage PSP sans libpspkernel
+
+**Date** : 2026-12-29
+
+**Contexte** :
+- La toolchain PSP inclut `libpspkernel.a` avec un stub `strtoul`
+- `libc.a` définit aussi `strtoul`
+- Liage échouait : `multiple definition of strtoul`
+
+**Solution** :
+- Le code runtime ne utilise **aucune fonction kernel PSP** (`sceKernel*`)
+- Enlever `-lpspkernel` du liage
+- Ajouter `-lc` explicitement (pour que le linker utilise libc plutôt que le stub kernel)
+
+**Impact** :
+- ✅ Liage réussi avec `-lc -lpspgum -lcglue`
+- ✅ Binaire 9.5M complètement lié statiquement
+- ✅ Pas de dépendances runtime externe

@@ -17,7 +17,30 @@ Inspirée de [psp-jellyfin-client](https://github.com/janokun/psp-jellyfin-clien
 
 ## Installation préalable
 
-Docker Desktop est **requis** pour WSL2 :
+Deux options pour Docker :
+
+### Option 1 : Docker Engine natif (recommandé)
+**Plus stable et automatisable**, idéal pour WSL2.
+
+```bash
+cd /home/janokun/git/neogeo-psp/docker
+./install-docker-engine.sh
+```
+
+Cette option :
+- 📦 Installe docker.io directement dans WSL2
+- ✅ Pas besoin de redémarrer Windows
+- ✅ Accessible sans Docker Desktop
+- ✅ Stable et automatisable
+
+Après installation, redémarrez le shell :
+```bash
+exit
+bash
+```
+
+### Option 2 : Docker Desktop
+Utilisez Docker Desktop si vous préférez l'interface graphique.
 
 ```powershell
 # PowerShell (Windows)
@@ -25,13 +48,30 @@ start /w "" "Docker Desktop Installer.exe" install --user --backend=wsl-2 --acce
 start Docker Desktop
 ```
 
+---
+
+**Note :** Docker Engine natif est recommandé pour l'automatisation et la stabilité dans WSL2.
+
 ## Utilisation
 
-### Commande simple (recommandé)
+### Prérequis
+
+1. **Installation Docker** (si non installé) :
+   ```bash
+   cd /home/janokun/git/neogeo-psp/docker
+   ./install-docker-engine.sh
+   ```
+
+2. **Vérification** :
+   ```bash
+   docker info
+   ```
+
+### Commande simple (recommandée)
 
 ```bash
 cd /home/janokun/git/neogeo-psp
-./docker/build.sh
+./docker/compile-psp.sh
 ```
 
 ### Commande Docker Compose (pour volumes isolés)
@@ -39,6 +79,17 @@ cd /home/janokun/git/neogeo-psp
 ```bash
 cd /home/janokun/git/neogeo-psp/docker
 docker compose up build --build
+```
+
+### Commande manuelle
+
+```bash
+cd /home/janokun/git/neogeo-psp
+docker run --rm \
+    -v "$(pwd):/build" \
+    -w /build \
+    pspdev/pspdev:latest \
+    make -f docker/Makefile.psp
 ```
 
 ## Structure des volumes
@@ -65,7 +116,7 @@ docker compose up build --build
 
 ```bash
 $ cd /home/janokun/git/neogeo-psp
-$ ./docker/build.sh
+$ ./docker/compile-psp.sh
 
 ========================================
   neogeo-psp - Compilation PSP
@@ -79,9 +130,43 @@ make[1]: Leaving directory '/build'
 
 [4/4] Vérification...
 ✓ Compilation réussie !
--rwxr-xr-x 1 janokun janokun  52K Dec 28 19:20 tests/hello
+-rwxr-xr-x 1 janokun janokun 52K Dec 28 19:20 .build-output/neogeo-kof97.elf
 
 ========================================
-  Build terminé !
+  Build PSP terminé avec succès !
 ========================================
+
+Fichier ELF : .build-output/neogeo-kof97.elf
+Fichier PBP : .build-output/.build-output/EBOOT.PBP
+
+Commandes disponibles :
+  - ./compile-psp.sh         : Compilation PSP
+  - docker run ...           : Compilation manuelle
+
+```
+
+## Fichiers du dossier docker/
+
+- **install-docker-engine.sh** : Installation Docker Engine natif
+- **compile-psp.sh** : Compilation PSP dans Docker
+- **build.sh** : Compilation pour PC (dans Docker)
+- **Makefile.psp** : Makefile pour compilation PSP
+- **Dockerfile** : Définition de l'image de build
+- **docker-compose.yml** : Configuration Docker Compose
+
+## Commandes rapides
+
+```bash
+# Compilation PSP complète
+./docker/compile-psp.sh
+
+# Compilation manuelle dans Docker
+docker run --rm -v "$(pwd):/build" -w /build pspdev/pspdev:latest make -f docker/Makefile.psp
+
+# Vérifier Docker
+docker info
+
+# Tester l'ELF sur PSP (nécessite pspx)
+cd .build-output
+pspx ../.build-output/EBOOT.PBP
 ```

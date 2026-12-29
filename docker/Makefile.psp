@@ -1,0 +1,87 @@
+# Makefile pour compiler neogeo-psp pour PSP dans le conteneur Docker
+# Utilise la toolchain PSP officielle (pspdev/pspdev:latest)
+
+# Configuration PSP SDK (déjà définie dans l'environnement du conteneur)
+PSPSDK ?= $(shell psp-config --pspsdk-path)
+
+ifeq ($(PSPSDK),)
+$(error PSPSDK not found! Run 'psp-config --pspsdk-path' to check the path)
+endif
+
+# Inclure build.mak du PSP SDK
+include $(PSPSDK)/lib/build.mak
+
+# Nom du binaire ELF
+TARGET = neogeo-kof97
+
+# Fichiers sources du runtime neogeorecomp (adaptés pour PSP)
+SRCS = \
+    external/neogeorecomp/src/cpu.c \
+    external/neogeorecomp/src/bus.c \
+    external/neogeorecomp/src/exec.c \
+    external/neogeorecomp/src/io.c \
+    external/neogeorecomp/src/lspc.c \
+    external/neogeorecomp/src/neogeo.c \
+    external/neogeorecomp/src/platform_psp.c \
+    external/neogeorecomp/src/video.c \
+    external/neogeorecomp/src/romload.c \
+    external/neogeorecomp/src/audio.c \
+    external/neogeorecomp/src/musashi_glue.c \
+    external/neogeorecomp/ext/musashi/m68kcpu.c \
+    external/neogeorecomp/ext/musashi/m68kdasm.c \
+    external/neogeorecomp/ext/musashi/softfloat/softfloat.c \
+    external/neogeorecomp/ext/musashi/m68kops.c \
+    external/neogeorecomp/ext/ymfm/src/ymfm_opn.cpp \
+    external/neogeorecomp/ext/ymfm/src/ymfm_ssg.cpp \
+    external/neogeorecomp/ext/ymfm/src/ymfm_misc.cpp \
+    external/neogeorecomp/ext/ymfm/src/ymfm_adpcm.cpp \
+    external/neogeorecomp/ext/z80/z80.c
+
+# Code recompilé KOF97
+RECOMP_SRCS = generated/kof97recomp_all.c
+
+# Tous les sources
+ALL_SRCS = $(SRCS) $(RECOMP_SRCS)
+
+# Objet principal
+OBJS = $(addsuffix .o, $(basename $(ALL_SRCS)))
+
+# Drapeaux de compilation pour PSP
+# -O2 : optimisation
+# -G0 : ne pas utiliser le registre de pile (PSPPC)
+# -Wall : avertissements
+# -fno-strict-aliasing : sécurité mémoire
+# -ffunction-sections -fdata-sections : séparer les sections pour le linker script
+CFLAGS += -O2 -G0 -Wall -fno-strict-aliasing -ffunction-sections -fdata-sections
+
+# Bibliothèques PSP
+# Les stubs (-lpspuser, -lpspkernel, etc.) sont ajoutés automatiquement par build.mak
+LIBS = -lpsputility -lpspkernel -lpspsysmem \
+       -lpspge -lpspgum -lpspgu -lpspgu_core \
+       -lpspaudio -lpspnet_inet -lm
+
+# Ordre des bibliothèques : le SDK les ajoute automatiquement
+# Pour une compilation statique, il faut lier dans l'ordre correct
+
+# Règles de build
+$(TARGET): $(OBJS)
+	@echo "Linking $(TARGET)..."
+	@echo "CFLAGS: $(CFLAGS)"
+	@echo "LDLIBS: $(LDLIBS)"
+	@echo "LIBS: $(LIBS)"
+	$(CC) -o $@ $^ $(LDLIBS) $(LIBS)
+
+%.o: %.c
+	@echo "Compiling $<..."
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+%.o: %.cpp
+	@echo "Compiling $<..."
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
+.PHONY: all clean
+
+all: $(TARGET)
+
+clean:
+	rm -f $(OBJS) $(TARGET)
