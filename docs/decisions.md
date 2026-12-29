@@ -5,15 +5,18 @@
 **Date** : 2026-12-28
 
 **Contexte** :
+
 - Toolchain PSP (gcc-mips-psp) ne peut pas être installée sur l'hôte
 - WSL2 limite l'accès au système pour les outils compilateurs
 - Reproductibilité et isolation requises
 
 **Option 1** : Installer gcc-mips-psp sur l'hôte
+
 - ✅ Rapide, pas de réseau
 - ❌ Pollue l'environnement, version fixe
 
 **Option 2** : Docker avec image pspdev/pspdev
+
 - ✅ Isolation complète, outil officiel
 - ✅ Commande unique, portable
 - ✅ Pas de pollution locale
@@ -21,6 +24,7 @@
 **Décision** : Option 2
 
 **Impact** :
+
 - Docker Desktop requis pour WSL2
 - Build via `docker run --rm -v $(pwd):/build pspdev/pspdev:latest make`
 - Compilation ~2x plus lente que locale (mais isolée)
@@ -32,12 +36,14 @@
 **Date** : 2026-12-28
 
 **Contexte** :
+
 - ROM Neo Geo 68000 → C MIPS pour PSP
 - Code généré dans `generated/`
 - Binaire final pour PSP
 
 **Flux** :
-```
+
+```text
 ROM → Recompileur (external/neogeorecomp)
      ↓
 C dans generated/
@@ -48,6 +54,7 @@ EBOOT.PBP pour pspx
 ```
 
 **Règles** :
+
 1. Jamais lancer la ROM 68000 sur PSP
 2. Corriger le générateur ou le runtime PSP, jamais le C généré
 3. Big-endian (68000) → Little-endian (PSP) en conversion
@@ -59,21 +66,23 @@ EBOOT.PBP pour pspx
 **Date** : 2026-12-28
 
 **Structure** :
-```
+
+```text
 neogeo-psp/
   docker/
     Dockerfile          # Image base pspdev
     docker-compose.yml  # Volumes pour src/generated/config
-    build.sh           # Script de build unifié
-    docker.md          # Documentation
+    build.sh            # Script de build unifié
+    docker.md           # Documentation
   external/
-    neogeorecomp       # Sous-module recompiler
-  roms/                # ROMs sources
-  generated/           # Code compilé
+    neogeorecomp        # Sous-module recompiler
+  roms/                 # ROMs sources
+  generated/            # Code compilé
   .src/.generated/.config/  # Volumes Docker
 ```
 
 **Volumes Docker** :
+
 - `.src/` : Sources externes (neogeorecomp)
 - `.generated/` : Code compilé par le recompiler
 - `.config/` : Configurations de build
@@ -86,9 +95,108 @@ neogeo-psp/
 **Date** : 2026-12-28
 
 **Contraintes** :
+
 - `stdint.h` pour types fixes
 - `-Wall -Wextra -Werror` hors code généré
 - Bornes vérifiées, pas d'allocation dans boucles critiques
 - Vérification des API dans en-têtes
 
 **Raison** : Fiabilité sur système embarqué avec 24 Mo de RAM
+
+---
+
+## Décision 005 : Compilation Musashi statique
+
+**Date** : 2026-12-28
+
+**Contexte** :
+
+- Library Musashi (m68k emulator) requise pour interpréter le code C généré
+- Fichiers `.o` de Musashi pré-compilés nécessaires
+
+**Solution** :
+
+- `m68kops.c` et `m68kops.h` générés par `m68kmake`
+- Compilation manuelle des objets Musashi (make ne déclenche pas les dépendances)
+- Ordre critique : `m68kops.o` compilé en premier
+- Retirer `m68kmake.c` de `MUSASHI_SOURCES` (outils de compilation non nécessaires)
+
+**Impact** :
+
+- Ajout de règles de dépendance explicites pour chaque objet
+- Compilation séquentielle manuelle des fichiers `.c` → `.o`
+- Lien final avec tous les objets Musashi
+
+---
+
+## Décision 006 : Compilation KOF97 recompilée
+
+**Date** : 2026-12-28
+
+**Contexte** :
+
+- Code KOF97 recompilé dans `generated/kof97recomp_*.c`
+- 12 516 routines extraites de la ROM 68000
+- Fichiers `.c` doivent être compilés manuellement
+
+**Solution** :
+
+- Compilation de `generated/kof97recomp_00.c` à `_09.c`
+- Vérification des symboles avec `nm`
+- Lien final incluant tous les objets KOF97
+
+**Impact** :
+
+- Fichiers `.o` KOF97 créés dans `generated/`
+- Symboles `kof97r_XXXXXX` définis et disponibles
+- Lien final possible avec tous les objets nécessaires
+
+---
+
+## Décision 007 : Gestion des ROMs et crash initial
+
+**Date** : 2026-12-29
+
+**Contexte** :
+- Le runtime neogeorecomp charge les ROMs via `ng_load_prom()` et `ng_load_bios()`
+- Par défaut, il cherche `sp-s2.sp1`, `sfix.sfix`, `sm1.sm1`, `000-lo.lo`
+- KOF97 n'a que `232-m1.m1`, `232-s1.s1`, `232-v1.v1`, `232-v2.v2`
+- Le crash était causé par `video_render_line()` qui accédait à des pointeurs NULL
+- `slot()` a été corrigée pour mapper `$C125D0` vers la CROM au lieu de la BIOS
+
+**Solution** :
+- Copier `232-m1.m1` avec les noms attendus par le runtime :
+  - `sp-s2.sp1` (BIOS principal, 128KB)
+  - `sfix.sfix` (fix BIOS, 128KB)
+  - `sm1.sm1` (M ROM, 128KB)
+  - `000-lo.lo` (L0 ROM, 128KB)
+- Ajouter vérification NULL dans `video_load()` pour éviter les crashs
+- Ajouter `bios_addr` et `crom_addr` dans `ng_game_t`
+- Modifier `slot()` dans `exec.c` pour utiliser ces adresses
+
+**Impact** :
+- Programme s'exécute sans crash (mais sans vidéo/son)
+- ROMs compatibles avec les attentes du runtime
+- Stub pour la vidéo et le son (implémentation future)
+
+**Choix alternatif** : Modifier le runtime pour ne charger que les ROMs nécessaires
+- ❌ Plus complexe, risque de casser d'autres jeux
+
+---
+
+## Décision 008 : Compilation PSP PSP
+
+**Date** : (à définir)
+
+**Contexte** :
+- Le code KOF97 a été compilé et s'exécute sur PC
+- Il faut maintenant compiler pour la PSP
+- Toolchain PSP doit être dans un conteneur
+
+**Solution** :
+- Compiler avec `docker run --rm -v $(pwd):/build pspdev/pspdev:latest make`
+- Compiler `generated/main.c` avec les objets PSP
+
+**Impact** :
+- Binaire PSP dans `generated/`
+- Vérification de faisabilité (go/no-go)

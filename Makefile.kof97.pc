@@ -1,37 +1,94 @@
 # Compilation complète de KOF97 recompilé sur PC
 # Génère kof97, le binaire exécutable sur PC pour testing
 
-CFLAGS = -Wall -Wextra -O2 -Iexternal/neogeorecomp/include -Igenerated -Iexternal/neogeorecomp/ext/musashi
+CFLAGS = -Wall -Wextra -O2 -fPIC -Iexternal/neogeorecomp/include -Igenerated -Iexternal/neogeorecomp/ext/musashi -Iexternal/neogeorecomp/ext/z80 -Iexternal/neogeorecomp/ext/win32
 CC = gcc
 
+# Sources Musashi pour recompilation (m68kops.c généré, m68k_in.c n'est PAS compilable)
+# Note: m68kfpu.c est inclus dans m68kcpu.c, donc pas besoin de le compiler séparément
+MUSASHI_SOURCES = \
+    external/neogeorecomp/ext/musashi/m68kcpu.o \
+    external/neogeorecomp/ext/musashi/m68kdasm.o \
+    external/neogeorecomp/ext/musashi/softfloat/softfloat.o \
+    external/neogeorecomp/ext/musashi/m68kops.o
+
+# z80 compilé séparément avec -fPIC
+Z80_SOURCES = external/neogeorecomp/ext/z80/z80.o
+
 # Tous les fichiers de routines recompilées (table et routines)
+# Liste explicite pour éviter les problèmes de re-évaluation du wildcard
 RECOMP_SOURCES = \
-    generated/kof97recomp_table.c \
-    $(wildcard generated/kof97recomp_*.c)
+    generated/kof97recomp_00.o \
+    generated/kof97recomp_01.o \
+    generated/kof97recomp_02.o \
+    generated/kof97recomp_03.o \
+    generated/kof97recomp_04.o \
+    generated/kof97recomp_05.o \
+    generated/kof97recomp_06.o \
+    generated/kof97recomp_07.o \
+    generated/kof97recomp_08.o \
+    generated/kof97recomp_09.o \
+    generated/kof97recomp_table.o \
+    generated/main.o
+
+# Dépendances explicites pour main.c (inclut le tableau de fonctions)
+generated/main.o: generated/main.c generated/kof97_funcs_generated.c
 
 # Sources du runtime neogeorecomp
 RUNTIME_SOURCES = \
-    external/neogeorecomp/src/neogeo.c \
-    external/neogeorecomp/src/cpu.c \
-    external/neogeorecomp/src/bus.c \
-    external/neogeorecomp/src/romload.c \
-    external/neogeorecomp/src/exec.c \
-    external/neogeorecomp/src/lspc.c \
-    external/neogeorecomp/src/musashi_glue.c
+    external/neogeorecomp/src/neogeo.o \
+    external/neogeorecomp/src/cpu.o \
+    external/neogeorecomp/src/bus.o \
+    external/neogeorecomp/src/audio.o \
+    external/neogeorecomp/src/video.o \
+    external/neogeorecomp/src/io.o \
+    external/neogeorecomp/src/platform.o \
+    external/neogeorecomp/src/romload.o \
+    external/neogeorecomp/src/exec.o \
+    external/neogeorecomp/src/lspc.o \
+    external/neogeorecomp/src/musashi_glue.o
 
 # Tous les sources
-SOURCES = $(RECOMP_SOURCES) $(RUNTIME_SOURCES) $(MUSASHI_SOURCES)
-
-# Sources Musashi pour recompilation (m68kops.c généré, m68k_in.c n'est PAS compilable)
-MUSASHI_SOURCES = \
-    external/neogeorecomp/ext/musashi/m68kcpu.c \
-    external/neogeorecomp/ext/musashi/m68kdasm.c \
-    external/neogeorecomp/ext/musashi/m68kfpu.c \
-    external/neogeorecomp/ext/musashi/softfloat/softfloat.c \
-    external/neogeorecomp/ext/musashi/m68kops.c
+SOURCES = $(RECOMP_SOURCES) $(RUNTIME_SOURCES) $(MUSASHI_SOURCES) $(Z80_SOURCES)
 
 # Fichiers objets
 OBJECTS = $(SOURCES:.c=.o)
+
+# Cible principale
+all: kof97
+
+# Dépendances explicites pour tous les objets
+# Cela force make à compiler chaque fichier
+kof97: \
+    generated/kof97recomp_00.o \
+    generated/kof97recomp_01.o \
+    generated/kof97recomp_02.o \
+    generated/kof97recomp_03.o \
+    generated/kof97recomp_04.o \
+    generated/kof97recomp_05.o \
+    generated/kof97recomp_06.o \
+    generated/kof97recomp_07.o \
+    generated/kof97recomp_08.o \
+    generated/kof97recomp_09.o \
+    generated/kof97recomp_table.o \
+    generated/main.o \
+    external/neogeorecomp/src/neogeo.o \
+    external/neogeorecomp/src/cpu.o \
+    external/neogeorecomp/src/bus.o \
+    external/neogeorecomp/src/audio.o \
+    external/neogeorecomp/src/video.o \
+    external/neogeorecomp/src/io.o \
+    external/neogeorecomp/src/platform.o \
+    external/neogeorecomp/src/romload.o \
+    external/neogeorecomp/src/exec.o \
+    external/neogeorecomp/src/lspc.o \
+    external/neogeorecomp/src/musashi_glue.o \
+    external/neogeorecomp/ext/musashi/m68kcpu.o \
+    external/neogeorecomp/ext/musashi/m68kdasm.o \
+    external/neogeorecomp/ext/musashi/softfloat/softfloat.o \
+    external/neogeorecomp/ext/musashi/m68kops.o \
+    external/neogeorecomp/ext/z80/z80.o
+	$(CC) $(CFLAGS) -o $@ $^
 
 # Compilation des sources
 %.o: %.c
@@ -40,15 +97,17 @@ OBJECTS = $(SOURCES:.c=.o)
 # Nettoyage
 clean:
 	rm -f *.o kof97
-	$(MAKE) -s clean-musashi 2>/dev/null || true
+	@: && $(MAKE) -s clean-musashi 2>/dev/null || :
 
 # Dépendances implicites pour KOF97
+# Règle pattern pour tous les fichiers .c vers .o
+%.o: %.c
+	$(CC) $(CFLAGS) -c $< -o $@
 generated/kof97recomp_table.o: generated/kof97recomp_table.c generated/kof97recomp_common.h
 generated/kof97recomp_common.o: generated/kof97recomp_common.h
 generated/kof97recomp_%.o: generated/kof97recomp_%.c generated/kof97recomp_common.h
 external/neogeorecomp/ext/musashi/m68kcpu.o: external/neogeorecomp/ext/musashi/m68kcpu.c
 external/neogeorecomp/ext/musashi/m68kdasm.o: external/neogeorecomp/ext/musashi/m68kdasm.c
-external/neogeorecomp/ext/musashi/m68kfpu.o: external/neogeorecomp/ext/musashi/m68kfpu.c
 external/neogeorecomp/ext/musashi/softfloat/softfloat.o: external/neogeorecomp/ext/musashi/softfloat/softfloat.c
 external/neogeorecomp/ext/musashi/m68kops.o: external/neogeorecomp/ext/musashi/m68kops.c external/neogeorecomp/ext/musashi/m68kops.h
 

@@ -1,24 +1,54 @@
 # Compilation du code recompilé KOF97 sur PC (pas pour PSP)
 
-CFLAGS = -Wall -Wextra -O2 -Iexternal/neogeorecomp/include
+CFLAGS = -Wall -Wextra -O2 -Iexternal/neogeorecomp/include -Iexternal/neogeorecomp/ext/musashi -Iexternal/neogeorecomp/ext/ymfm -Iexternal/neogeorecomp/ext/z80 -Iexternal/neogeorecomp/ext/musashi/softfloat
 CC = gcc
 
-# Fichiers sources
-SOURCES = generated/kof97recomp_*.c external/neogeorecomp/src/ng_recomp_core.c
+# Code recompilé KOF97
+RECOMP_SRCS = generated/kof97recomp_*.c generated/main.c
 
-# Fichiers objets
-OBJECTS = $(SOURCES:.c=.o)
+# Fichiers sources essentiels du runtime (liste explicite pour éviter les doublons)
+RUNTIME_SRCS = \
+    external/neogeorecomp/src/cpu.c \
+    external/neogeorecomp/src/bus.c \
+    external/neogeorecomp/src/exec.c \
+    external/neogeorecomp/src/io.c \
+    external/neogeorecomp/src/lspc.c \
+    external/neogeorecomp/src/neogeo.c \
+    external/neogeorecomp/src/platform.c \
+    external/neogeorecomp/src/video.c \
+    external/neogeorecomp/src/audio.c \
+    external/neogeorecomp/src/romload.c \
+    external/neogeorecomp/src/musashi_glue.c \
+    external/neogeorecomp/ext/musashi/m68kcpu.c \
+    external/neogeorecomp/ext/musashi/m68kdasm.c \
+    external/neogeorecomp/ext/musashi/softfloat/softfloat.c \
+    external/neogeorecomp/ext/musashi/m68kops.c
+
+# Fichiers musicaux (seulement ceux qui ne sont pas dans RUNTIME)
+MUSIC_SRCS = \
+    external/neogeorecomp/ext/ymfm/src/ymfm_opn.cpp \
+    external/neogeorecomp/ext/ymfm/src/ymfm_ssg.cpp \
+    external/neogeorecomp/ext/ymfm/src/ymfm_misc.cpp \
+    external/neogeorecomp/ext/ymfm/src/ymfm_adpcm.cpp \
+    external/neogeorecomp/ext/z80/z80.c
+
+# Tous les objets (chaque source compilée une seule fois)
+OBJECTS = \
+    $(addsuffix .o,$(basename $(RECOMP_SRCS))) \
+    $(addsuffix .o,$(basename $(RUNTIME_SRCS))) \
+    $(addsuffix .o,$(basename $(MUSIC_SRCS)))
 
 # Cible principale
 all: kof97
 
 kof97: $(OBJECTS)
-	$(CC) $(CFLAGS) -o $@ $(OBJECTS)
+	$(CC) $(CFLAGS) -o $@ $(OBJECTS) -lstdc++
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
-clean:
-	rm -f *.o kof97
+%.o: %.cpp
+	$(CXX) $(CFLAGS) -c $< -o $@
 
-.PHONY: all clean
+clean:
+	rm -f kof97 *.o external/neogeorecomp/src/*.o external/neogeorecomp/ext/musashi/*.o external/neogeorecomp/ext/ymfm/src/*.o external/neogeorecomp/ext/z80/*.o
