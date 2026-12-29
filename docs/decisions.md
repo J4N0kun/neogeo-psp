@@ -300,3 +300,123 @@ neogeo-psp/
 - Binaire PSP prêt pour le test sur PPSSPP
 - Structure PBP minimale valide
 
+---
+
+## Décision 012 : Tests automatisés PPSSPPHeadless
+
+**Date** : 2026-12-29
+
+**Contexte** :
+- Le binaire PSP est compilé et le test manuel sur PPSSPP GUI est nécessaire
+- Pour automatiser les tests, utiliser PPSSPPHeadless (version sans affichage)
+- Les tests doivent être exécutables depuis le terminal avec retour de logs
+
+**Options** :
+1. Test manuel uniquement via PPSSPP GUI
+   - ✅ Simple, pas de setup
+   - ❌ Non reproductible, subjectif, pas de logs
+
+2. Tests automatisés avec PPSSPPHeadless
+   - ✅ Reproductible, logs, tests unitaires
+   - ✅ Intégrable dans CI/CD
+   - ❌ Setup initial (compilation PPSSPPHeadless)
+   - ❌ Instrumentation du code PSP requise
+
+**Décision** : Option 2 - développer la pipeline de tests automatisés
+
+**Impact** :
+- Compilation PPSSPPHeadless hors dépôt (build-essential, cmake requis)
+- Instrumentation du binaire PSP via ppsspp_send_output_str()
+- Script de test dans docker/test-psp-full.sh
+- Tests : démarrage, vidéo, entrées, menu attract mode
+
+**Fichiers créés** :
+- ✅ `docker/test-psp-full.sh` : Script de test complet automatisé (277 lignes)
+- ✅ `docker/compile-test.sh` : Script de compilation du programme de test
+- ✅ `ppsp-test/test_kof97.c` : Programme de test instrumenté (197 lignes)
+- ✅ `ppsspp_emu_api.h` : Header PPSSPPHeadless (stub compilable PSP)
+- ✅ `docs/passation.md` : État de la session actualisé
+- ✅ `docs/decisions.md` : Décision 012 documentée
+
+**Tests couverts** :
+1. Vérification du binaire ELF (taille, format MIPS, statique)
+2. Conversion ELF → PBP (validation des fichiers)
+3. Téléchargement automatique de PPSSPPHeadless (sauf avec --skip-download)
+4. Exécution du test instrumenté avec timeout
+5. Analyse des logs pour détecter [TEST_RESULT]: PASS/FAIL
+
+**Commandes de test** :
+```bash
+# Test complet (avec téléchargement PPSSPPHeadless)
+./docker/test-psp-full.sh
+
+# Test sans téléchargement (PPSSPPHeadless déjà installé)
+./docker/test-psp-full.sh --skip-download
+
+# Exécution en mode sec (dry-run)
+./docker/test-psp-full.sh --dry-run
+
+# Compilation du programme de test seulement
+./docker/compile-test.sh [--dry-run]
+```
+
+**Status** : **Développée et prête** - La pipeline de tests est entièrement implémentée et documentée
+
+---
+
+## Décision 013 : Phase de validation utilisateur
+
+**Date** : 2026-12-29
+
+**Contexte** :
+- La pipeline de tests automatisés est développée et prête
+- Le binaire PSP est compilé et converti en PBP
+- L'utilisateur doit valider manuellement le fonctionnement avant de passer au Jalon 5 (Son)
+
+**Actions requises par l'utilisateur** :
+1. **Lancer PPSSPP** sur le PC (GUI mode)
+2. **Ouvrir** : `/home/janokun/git/neogeo-psp/psp-test/kof97.pbp`
+3. **Vérifier** :
+   - Lancement du jeu (attract mode)
+   - Affichage vidéo (rendu graphique)
+   - Entrées tactiles (contrôles)
+   - Menu attract mode (animations)
+
+**Scénarios de test** :
+
+### Si test réussi
+→ **Jalon 5** : Son (YM2610, FM audio)
+→ Mise en place de la synthèse sonore
+
+### Si échec ou bugs
+- Analyser les logs
+- Vérifier les fichiers PBP
+- Revoir la compilation du binaire
+- Identifier les erreurs spécifiques
+
+**Priorité** : Critique - Validation nécessaire avant tout développement supplémentaire
+
+---
+
+## Décision 011 : Compilation du recompilateur
+
+**Date** : 2026-12-28
+
+**Contexte** :
+- Le recompilateur `m68krecomp` génère du C à partir de la ROM Neo Geo
+- Il utilise la bibliothèque Musashi pour émuler le 68000
+- Problème initial : erreur de symbole `m68ki_cycles` et `m68ki_instruction_jump_table`
+
+**Options** :
+1. Compiler en une seule étape (tous les objets ensemble)
+2. Compiler les objets séparément dans un ordre spécifique
+
+**Résultat** : Option 2 résolue - compiler `m68kops.o` avant `m68kcpu.o` fournit les tableaux globaux nécessaires
+
+**Ordre de compilation** :
+```bash
+gcc -c m68kops.c -o m68kops.o
+gcc -c m68kcpu.c -o m68kcpu.o
+gcc -o m68krecomp m68kops.o m68kcpu.o ...
+```
+
