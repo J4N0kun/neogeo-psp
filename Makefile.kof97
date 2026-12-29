@@ -2,10 +2,16 @@
 
 CFLAGS = -Wall -Wextra -O2 -Iexternal/neogeorecomp/include -Iexternal/neogeorecomp/ext/musashi -Iexternal/neogeorecomp/ext/ymfm -Iexternal/neogeorecomp/ext/z80 -Iexternal/neogeorecomp/ext/musashi/softfloat
 CC = gcc
-
 # Code recompilé KOF97
 RECOMP_SRCS = generated/kof97recomp_*.c generated/main.c
-
+# Concaténer tous les fichiers recompilés en un seul pour éviter les définitions multiples
+RECOMP_OBJS = generated/kof97recomp_all.o
+RECOMP_SRC = generated/kof97recomp_all.c
+generated/kof97recomp_all.c: generated/kof97recomp_*.c generated/main.c
+	@echo "Concatenating recomp sources..."
+	cat generated/kof97recomp_*.c generated/main.c > $@
+generated/kof97recomp_all.o: generated/kof97recomp_all.c
+	$(CC) $(CFLAGS) -c $< -o $@
 # Fichiers sources essentiels du runtime (liste explicite pour éviter les doublons)
 RUNTIME_SRCS = \
     external/neogeorecomp/src/cpu.c \
@@ -14,16 +20,15 @@ RUNTIME_SRCS = \
     external/neogeorecomp/src/io.c \
     external/neogeorecomp/src/lspc.c \
     external/neogeorecomp/src/neogeo.c \
-    external/neogeorecomp/src/platform.c \
+    external/neogeorecomp/src/platform_sdl.c \
     external/neogeorecomp/src/video.c \
-    external/neogeorecomp/src/audio.c \
     external/neogeorecomp/src/romload.c \
+    external/neogeorecomp/src/audio.c \
     external/neogeorecomp/src/musashi_glue.c \
     external/neogeorecomp/ext/musashi/m68kcpu.c \
     external/neogeorecomp/ext/musashi/m68kdasm.c \
     external/neogeorecomp/ext/musashi/softfloat/softfloat.c \
     external/neogeorecomp/ext/musashi/m68kops.c
-
 # Fichiers musicaux (seulement ceux qui ne sont pas dans RUNTIME)
 MUSIC_SRCS = \
     external/neogeorecomp/ext/ymfm/src/ymfm_opn.cpp \
@@ -31,24 +36,18 @@ MUSIC_SRCS = \
     external/neogeorecomp/ext/ymfm/src/ymfm_misc.cpp \
     external/neogeorecomp/ext/ymfm/src/ymfm_adpcm.cpp \
     external/neogeorecomp/ext/z80/z80.c
-
 # Tous les objets (chaque source compilée une seule fois)
 OBJECTS = \
-    $(addsuffix .o,$(basename $(RECOMP_SRCS))) \
+    $(RECOMP_OBJS) \
     $(addsuffix .o,$(basename $(RUNTIME_SRCS))) \
     $(addsuffix .o,$(basename $(MUSIC_SRCS)))
-
 # Cible principale
 all: kof97
-
 kof97: $(OBJECTS)
-	$(CC) $(CFLAGS) -o $@ $(OBJECTS) -lstdc++
-
+	$(CC) $(CFLAGS) -o $@ $(OBJECTS) -lstdc++ -lSDL2 -lSDL2_image -ldl
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
-
 %.o: %.cpp
 	$(CXX) $(CFLAGS) -c $< -o $@
-
 clean:
-	rm -f kof97 *.o external/neogeorecomp/src/*.o external/neogeorecomp/ext/musashi/*.o external/neogeorecomp/ext/ymfm/src/*.o external/neogeorecomp/ext/z80/*.o
+	rm -f kof97 *.o generated/kof97recomp_all.o generated/kof97recomp_all.c external/neogeorecomp/src/*.o external/neogeorecomp/ext/musashi/*.o external/neogeorecomp/ext/ymfm/src/*.o external/neogeorecomp/ext/z80/*.o
