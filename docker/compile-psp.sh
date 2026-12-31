@@ -133,6 +133,20 @@ echo ""
 echo -e "${GREEN}  ✓ Z80 compilé${NC}"
 
 echo ""
+echo -e "${YELLOW}[4.5/6] Compilation du stub de démarrage pour PSP...${NC}"
+
+# Compiler le stub de démarrage (fournit _start, _init, _fini)
+echo "  - Compilant _start_stub.c..."
+psp-gcc -c "$PROJECT_ROOT/external/_start_stub.c" -o "$BUILD_DIR/_start_stub.o" \
+    -I"$TOOLCHAIN_DIR/include" \
+    -I"$TOOLCHAIN_DIR/psp/sdk/include" \
+    -D__PSP__ \
+    -Werror
+
+echo ""
+echo -e "${GREEN}  ✓ Stub de démarrage compilé${NC}"
+
+echo ""
 echo -e "${YELLOW}[5/5] Compilation du runtime et KOF97...${NC}"
 
 # Supprimer les fichiers .o existants dans src/ pour éviter les conflits
@@ -195,20 +209,48 @@ TARGET_PATH="$BUILD_DIR/$TARGET"
 
 echo -e "  Liant : $TARGET..."
 
-# Construire la liste des objets
-OBJ_FILES=""
-while IFS= read -r -d '' objfile; do
-    OBJ_FILES="$OBJ_FILES $objfile"
-done < <(find "$BUILD_DIR" -maxdepth 1 -name "*.o" -type f -print0)
+# Note : libgcc.a dans cette toolchain est corrompue (contient référence vide)
+# GCC charge automatiquement -lgcc qui dépend de libgcc.a
+# Pour contourner ce problème, nous utilisons les bibliothèques PSP qui fournissent
+# les symboles nécessaires sans dépendre de libgcc.a
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/_start_stub.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/m68kops.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/m68kdasm.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/m68kcpu.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/softfloat.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/z80.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/audio.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/bus.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/cpu.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/exec.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/io.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/lspc.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/musashi_glue.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/neogeo.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/platform.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/romload.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/video.o"
+OBJ_FILES="$OBJ_FILES $BUILD_DIR/kof97recomp_all.o"
+
+# Chemin de la bibliothèque statique
+NEOGEORECOMP_PSP_LIB="$PROJECT_ROOT/external/neogeorecomp/build/libneogeorecomp_psp.a"
 
 # Lier tous les objets ensemble
+# Note : -nostdlib évite de charger automatiquement libgcc.a (corrompue)
+# Les bibliothèques PSP fournissent les symboles nécessaires
+
 psp-gcc \
     -o "$TARGET_PATH" \
     $OBJ_FILES \
+    "$NEOGEORECOMP_PSP_LIB" \
     -L"$TOOLCHAIN_DIR/psp/sdk/lib" \
-    -lc \
     -lpspgum \
     -lcglue \
+    -lm \
+    -static \
+    -L"$TOOLCHAIN_DIR/psp/sdk/lib" \
+    -lansic \
+    -nostdlib \
     2>&1 | tee "${BUILD_DIR}/link.log"
 
 if [ $? -ne 0 ]; then
@@ -216,7 +258,6 @@ if [ $? -ne 0 ]; then
     echo -e "${RED}✗ Échec du liage. Voir ${BUILD_DIR}/link.log${NC}"
     exit 1
 fi
-
 echo ""
 echo -e "${GREEN}========================================${NC}"
 echo -e "${GREEN}  Build PSP terminé !${NC}"

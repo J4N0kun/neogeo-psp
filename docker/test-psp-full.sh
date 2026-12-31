@@ -14,7 +14,7 @@ set -e
 
 SCRIPT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="$SCRIPT_ROOT/.build-output"
-PPSSPP_DIR="$SCRIPT_ROOT/ppsspp-test"
+PPSSPP_DIR="$SCRIPT_ROOT/psp-test"
 PPSSPP_HEADLESS="$PPSSPP_DIR/PPSSPPHeadless"
 
 # Configuration
@@ -76,9 +76,11 @@ PACKAGER="/usr/local/pspdev/bin/pack-pbp"
 # Check required files
 for file in param.sfo icon0.png icon1.pmf pic0.png pic1.png snd0.at3 data.psp data.psar; do
     if [ ! -f "$PPSSPP_DIR/$file" ]; then
+        echo "  Fichier manquant : $PPSSPP_DIR/$file"
         log_error "Fichier manquant : $file"
         exit 1
     fi
+    echo "  ✓ $file trouvé ($(stat -c%s "$PPSSPP_DIR/$file") octets)"
 done
 
 if [ ! -f "$PPSSPP_DIR/kof97.pbp" ]; then
@@ -101,25 +103,18 @@ log_info "PBP créé : $PPSSPP_DIR/kof97.pbp"
 # Step 3: Prepare PPSSPPHeadless
 log_step "3/4 - Préparation PPSSPPHeadless"
 
-if [ ! -x "$PPSSPP_HEADLESS" ]; then
-    if [ "$SKIP_DOWNLOAD" = false ]; then
-        echo "  Téléchargement PPSSPPHeadless..."
-        
-        # Download and extract
-        TEMP_DIR=$(mktemp -d)
-        curl -L "$PPSSPP_URL" -o "$TEMP_DIR/ppsspp.tar.gz"
-        tar -xzf "$TEMP_DIR/ppshpp.tar.gz" -C "$TEMP_DIR"
-        mv "$TEMP_DIR/ppsspp/PPSSPPHeadless" "$PPSSPP_HEADLESS"
-        
-        # Cleanup
-        rm -rf "$TEMP_DIR"
-        
-        echo "  ✓ PPSSPPHeadless téléchargé"
-    else
-        log_warn "PPSSPPHeadless manquant (--skip-download activé)"
-        echo "  Téléchargement sauté (utiliser --skip-download pour réessayer)"
-    fi
+# Utiliser le binaire compilé localement (/tmp/ppsspp/build/PPSSPPHeadless)
+PPSSPP_LOCAL="/tmp/ppsspp/build/PPSSPPHeadless"
+
+if [ ! -x "$PPSSPP_LOCAL" ]; then
+    log_error "PPSSPPHeadless local manquant : $PPSSPP_LOCAL"
+    echo "  Compiler PPSSPPHeadless localement : /tmp/ppsspp && cmake --build build --target PPSSPPHeadless"
+    exit 1
 fi
+
+cp "$PPSSPP_LOCAL" "$PPSSPP_HEADLESS"
+
+log_info "PPSSPPHeadless prêt : $PPSSPP_HEADLESS"
 
 # Step 4: Run automated test
 log_step "4/4 - Exécution du test automatisé"
@@ -221,7 +216,7 @@ docker run --rm -v "$(pwd)":/workspace pspdev/pspdev:latest \
       -lc -lpspgum -lcglue \
       -o "$TEST_ELF"
 
-log_info "Programme de test compilé : $TEST_ELP"
+log_info "Programme de test compilé : $TEST_ELF"
 
 # Run test with timeout
 log_info "Lancement du test avec timeout $PPSSPP_TIMEOUTs..."
